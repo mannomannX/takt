@@ -440,7 +440,9 @@ property apart: never(m.a == 3 and m.b == 5)
 
 /// **Eine offene Suche nennt, wie sie endete** (13.3): Fuer den Rest ueber
 /// `div` braucht Spacer rund 100 s (FB-802); mit 2 s je Anfrage endet die
-/// Invariantensuche im Zeitlimit, und der Grund sagt es.
+/// Invariantensuche im Zeitlimit, und der Grund sagt es. Ohne Fliesskomma im
+/// Kegel laeuft der Induktionsschritt in Millisekunden durch und zeitueberschreitet
+/// auf langsameren CPUs nicht schon vor Spacer.
 #[test]
 fn an_open_invariant_search_names_its_time_limit() {
     let Some(solver) = solver() else { return };
@@ -454,20 +456,17 @@ output y : int in 0..6 @ hw(\"o/y\") with safe = 0
 machine m:
     var a : int in 0..6 = 0
     var b : int in 0..6 = 0
-    var x : float = 0.0
     initial RUN
     state RUN:
         loop:
-            x = x * 0.5 + 1.0
-            if x > 1.0:
-                a = (a + 1) % 7
-                b = (b + 1) % 7
+            a = (a + 1) % 7
+            b = (b + 1) % 7
             check a != 3 or b != 5, \"nie\"
             y = a
 ",
     );
     let model = encode(&p).expect("kodierbar");
-    let sites = classify(&model, &p, 3, &solver, 2).expect("Solver laeuft");
+    let sites = classify(&model, &p, 1, &solver, 2).expect("Solver laeuft");
     let site = sites.iter().find(|s| s.kind == "check").expect("die Pruefstelle");
     let CheckVerdict::Undecided { reason } = &site.verdict else { panic!("{}", site.text()) };
     assert!(reason.contains("Induktionsschritt offen") && reason.contains("Spacer im Zeitlimit (2 s)"), "{reason}");
