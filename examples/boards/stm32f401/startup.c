@@ -116,7 +116,7 @@ static volatile uint32_t *board_word(uintptr_t address) { return (volatile uint3
 static uintptr_t board_start_address(const volatile uint32_t *object) { return (uintptr_t)object; }
 
 /* Der Start nach dem Ausschalten der MPU: `.data`, `.bss`, `main`. */
-void board_reset(void);
+__attribute__((used)) static void board_reset(void);
 
 /* Der Resetvektor schaltet vor allem anderen die MPU aus (FB-752): Ein
  * Vorgaenger, der ohne Reset in den Bootloader sprang, kann sie mit seinen
@@ -133,7 +133,7 @@ __attribute__((naked)) void Reset_Handler(void) {
                      "b board_reset\n\t");
 }
 
-void board_reset(void) {
+__attribute__((used)) static void board_reset(void) {
     const uintptr_t load = board_start_address(&board_data_load);
     const uintptr_t data = board_start_address(&board_data_start);
     const uintptr_t data_end = board_start_address(&board_data_end);
