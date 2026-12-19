@@ -65,6 +65,9 @@ fn a_run_ended_after_a_delay_begins_the_next_after_it() {
     let second = board.listen(Duration::from_secs(6)).unwrap_or_else(|e| panic!("{e}"));
     assert!(second.contains("takt auf stm32f401"), "kein neuer Lauf nach der Dauer:\n{second}");
     assert!(second.contains("out woke 1"), "der zweite Lauf beginnt mit `previous_run = ENDED`:\n{second}");
+    // Der Kopf nennt, woran der Tiefschlaf weckte (FB-820): `LSE` oder `LSI`,
+    // `STEHT`, wenn der Start ihn wach abwartete.
+    assert!(second.lines().any(|l| l.trim_start().starts_with("RTC ")), "der Kopf nennt die RTC nicht:\n{second}");
 }
 
 /// **`next_run = NOW` beginnt sofort den naechsten Lauf, und der weiss es**
@@ -760,7 +763,24 @@ fn the_zephyr_gpio_wire_follows_its_pin() {
     let example = takt_conformance::zephyr::ZEPHYR_GPIO;
     let run = zephyr_image(board.name(), example, takt_conformance::zephyr::STM32F401, Variant::KEPT)
         .and_then(|image| board.run(&image.elf, &options));
-    verdict(&zephyr_wire_follows(board.name(), run));
+    verdict(&zephyr_wire_follows(board.name(), example, run));
+}
+
+/// **Ein analoger Eingang aus dem Devicetree liest die Drahtbruecke des
+/// F401** (8.10, 12.11; FB-735): `examples/zephyr-adc` mit dem Pin PA0 und
+/// PA1 als Eingang 1 von ADC1 aus `analog_zephyr.c`; jeder Tick sieht die
+/// halbe Versorgung genau dann ueberschritten, wenn der Tick davor `true`
+/// schrieb. Dieselbe Bruecke wie `the_zephyr_gpio_wire_follows_its_pin`,
+/// keine neue Verdrahtung.
+#[test]
+#[ignore = "Board: TAKT_F401_PORT; Zephyr: TAKT_WEST; mit --ignored"]
+fn the_zephyr_adc_follows_its_pin() {
+    let Some((mut board, _guard)) = board() else { return };
+    let options = Options::timed(ZEPHYR_WIRE_TICKS).judged();
+    let example = takt_conformance::zephyr::ZEPHYR_ADC;
+    let run = zephyr_image(board.name(), example, takt_conformance::zephyr::STM32F401, Variant::KEPT)
+        .and_then(|image| board.run(&image.elf, &options));
+    verdict(&zephyr_wire_follows(board.name(), example, run));
 }
 
 /// **Eine Schutzverletzung im Lauf wird auf dem F401 zum Fault des Kerns**
