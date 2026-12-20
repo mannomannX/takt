@@ -388,14 +388,88 @@ fn block_contracts_are_proven_and_their_call_sites_classified() {
     let _ = p;
 }
 
+/// Wahr, aber nicht k-induktiv, mit Fliesskomma im Kegel: Die
+/// Invariantensuche macht es frei und beweist die Eigenschaft (13.3, M11
+/// Strang B2 Schritt 2); vorher blieb sie mit „Induktionsschritt offen“.
 #[test]
-fn a_true_but_not_inductive_property_stays_unproven_with_a_reason() {
+fn a_true_but_not_inductive_property_is_proven_by_an_invariant() {
     let Some(solver) = solver() else { return };
     let p = corpus_with("01_minimal.takt", "property never_both: never(vent and tank_guard.state == WATCH)");
     let model = encode(&p).expect("kodierbar");
     let reports = prove(&model, &p, 3, &solver, 60).expect("Solver laeuft");
+    assert!(matches!(reports[0].verdict, Verdict::Proven { k: 0, .. }), "{:?}", reports[0]);
+}
+
+/// **Ein Pfad durch eine freie Variable zaehlt nicht** (13.3): `a` und `b`
+/// zaehlen unter `x > 1.0` und `1.0 < x`, also gemeinsam; frei gemacht sind
+/// es zwei Variablen, und die Suche findet einen Pfad, den es nicht gibt.
+/// Die Eigenschaft bleibt unbewiesen, mit dem Grund, und `takt prove`
+/// folgt dem Pfad nicht.
+#[test]
+fn a_path_through_a_free_variable_is_not_followed() {
+    let Some(solver) = solver() else { return };
+    let p = compile(
+        "system:
+    language = 1
+    tick     = 10 ms
+
+output y : int in 0..6 @ hw(\"o/y\") with safe = 0
+
+machine m:
+    pub var a : int in 0..6 = 0
+    pub var b : int in 0..6 = 0
+    var x : float = 0.0
+    initial RUN
+    state RUN:
+        loop:
+            x = x * 0.5 + 1.0
+            if x > 1.0 and a < 6:
+                a = a + 1
+            if 1.0 < x and b < 6:
+                b = b + 1
+            y = a
+
+property apart: never(m.a == 3 and m.b == 5)
+",
+    );
+    let model = encode(&p).expect("kodierbar");
+    let reports = prove(&model, &p, 3, &solver, 60).expect("Solver laeuft");
     let Verdict::Unproven { reason } = &reports[0].verdict else { panic!("{:?}", reports[0]) };
-    assert!(reason.contains("Induktionsschritt offen"), "{reason}");
+    assert!(reason.contains("Induktionsschritt offen") && reason.contains("freie Variable"), "{reason}");
+}
+
+/// **Eine offene Suche nennt, wie sie endete** (13.3): Fuer den Rest ueber
+/// `div` braucht Spacer rund 100 s (FB-802); mit 2 s je Anfrage endet die
+/// Invariantensuche im Zeitlimit, und der Grund sagt es. Ohne Fliesskomma im
+/// Kegel laeuft der Induktionsschritt in Millisekunden durch und zeitueberschreitet
+/// auf langsameren CPUs nicht schon vor Spacer.
+#[test]
+fn an_open_invariant_search_names_its_time_limit() {
+    let Some(solver) = solver() else { return };
+    let p = compile(
+        "system:
+    language = 1
+    tick     = 10 ms
+
+output y : int in 0..6 @ hw(\"o/y\") with safe = 0
+
+machine m:
+    var a : int in 0..6 = 0
+    var b : int in 0..6 = 0
+    initial RUN
+    state RUN:
+        loop:
+            a = (a + 1) % 7
+            b = (b + 1) % 7
+            check a != 3 or b != 5, \"nie\"
+            y = a
+",
+    );
+    let model = encode(&p).expect("kodierbar");
+    let sites = classify(&model, &p, 1, &solver, 2).expect("Solver laeuft");
+    let site = sites.iter().find(|s| s.kind == "check").expect("die Pruefstelle");
+    let CheckVerdict::Undecided { reason } = &site.verdict else { panic!("{}", site.text()) };
+    assert!(reason.contains("Induktionsschritt offen") && reason.contains("Spacer im Zeitlimit (2 s)"), "{reason}");
 }
 
 /// P3 (11.3): Eine implizite Range-Pruefung, die ein Uebergang unerreichbar
@@ -1459,4 +1533,40 @@ fn the_chunk_natives_prove_their_width_and_keep_their_paths_open() {
     let magic = reports.iter().find(|r| r.name == "magic").expect("magic");
     let Verdict::Unproven { reason } = &magic.verdict else { panic!("{magic:?}") };
     assert!(reason.contains("`sha256_final`") && reason.contains("uninterpretiert"), "{reason}");
+}
+
+/// **Fliesskomma im Kegel, frei gemacht** (13.3, M11 Strang B2 Schritt 2):
+/// `a` und `b` zaehlen gemeinsam, wenn `x > 1.0`; dass sie nie `3` und `5`
+/// zugleich sind, ist wahr, aber nicht k-induktiv, und `x` liegt im Kegel.
+/// Die Invariantensuche ersetzt den Vergleich ueber Fliesskomma durch eine
+/// freie Variable und findet die Invariante `a == b` trotzdem.
+#[test]
+fn an_invariant_is_found_with_a_float_in_the_cone() {
+    let Some(solver) = solver() else { return };
+    let p = compile(
+        "system:
+    language = 1
+    tick     = 10 ms
+
+output y : int in 0..6 @ hw(\"o/y\") with safe = 0
+
+machine m:
+    var a : int in 0..6 = 0
+    var b : int in 0..6 = 0
+    var x : float = 0.0
+    initial RUN
+    state RUN:
+        loop:
+            x = x * 0.5 + 1.0
+            if x > 1.0 and a < 6:
+                a = a + 1
+                b = b + 1
+            check a != 3 or b != 5, \"nie\"
+            y = a
+",
+    );
+    let model = encode(&p).expect("kodierbar");
+    let sites = classify(&model, &p, 3, &solver, 60).expect("Solver laeuft");
+    let site = sites.iter().find(|s| s.kind == "check").expect("die Pruefstelle");
+    assert_eq!(site.verdict, CheckVerdict::Unreachable { k: 0 }, "{}", site.text());
 }
