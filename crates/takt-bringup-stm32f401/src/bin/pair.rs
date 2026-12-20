@@ -245,33 +245,33 @@ impl Queue {
     }
 
     fn push(&self, b: u8) -> bool {
-        let head = self.head.load(Ordering::Relaxed);
+        let head = self.head.load(Ordering::SeqCst);
         let next = Queue::after(head);
         let Some(slot) = self.bytes.get(head) else { return false };
-        if next == self.tail.load(Ordering::Acquire) {
+        if next == self.tail.load(Ordering::SeqCst) {
             return false;
         }
-        slot.store(b, Ordering::Relaxed);
-        self.head.store(next, Ordering::Release);
+        slot.store(b, Ordering::SeqCst);
+        self.head.store(next, Ordering::SeqCst);
         true
     }
 
     fn pop(&self) -> Option<u8> {
-        let tail = self.tail.load(Ordering::Relaxed);
-        if tail == self.head.load(Ordering::Acquire) {
+        let tail = self.tail.load(Ordering::SeqCst);
+        if tail == self.head.load(Ordering::SeqCst) {
             return None;
         }
-        let b = self.bytes.get(tail)?.load(Ordering::Relaxed);
-        self.tail.store(Queue::after(tail), Ordering::Release);
+        let b = self.bytes.get(tail)?.load(Ordering::SeqCst);
+        self.tail.store(Queue::after(tail), Ordering::SeqCst);
         Some(b)
     }
 
     /// Steht eine ganze Zeile darin?
     fn has_line(&self) -> bool {
-        let head = self.head.load(Ordering::Acquire);
-        let mut at = self.tail.load(Ordering::Relaxed);
+        let head = self.head.load(Ordering::SeqCst);
+        let mut at = self.tail.load(Ordering::SeqCst);
         while at != head {
-            if self.bytes.get(at).is_some_and(|b| b.load(Ordering::Relaxed) == b'\n') {
+            if self.bytes.get(at).is_some_and(|b| b.load(Ordering::SeqCst) == b'\n') {
                 return true;
             }
             at = Queue::after(at);
@@ -280,7 +280,7 @@ impl Queue {
     }
 
     fn is_empty(&self) -> bool {
-        self.tail.load(Ordering::Acquire) == self.head.load(Ordering::Acquire)
+        self.tail.load(Ordering::SeqCst) == self.head.load(Ordering::SeqCst)
     }
 }
 
@@ -399,13 +399,13 @@ static UART_LONGEST: AtomicU32 = AtomicU32::new(0);
 fn USART1() {
     let start = cycles::now();
     mpu::isr(takt_board_stm32f401::uart::on_interrupt);
-    UART_LONGEST.fetch_max(cycles::now().wrapping_sub(start), Ordering::Relaxed);
+    UART_LONGEST.fetch_max(cycles::now().wrapping_sub(start), Ordering::SeqCst);
 }
 
 /// Die Zeile `takt isr uart laengste N ns` (12.11).
 fn isr_line() {
     let Some(u) = uart() else { return };
-    let cycles = UART_LONGEST.load(Ordering::Relaxed);
+    let cycles = UART_LONGEST.load(Ordering::SeqCst);
     u.write("takt isr uart laengste ");
     u.write_i64(takt_board_support::cycles::Measurement::between(0, cycles, CORE_HZ).ns());
     u.write(" ns");

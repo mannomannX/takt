@@ -40,13 +40,13 @@ impl Cell {
 /// Legt `x` in zwei Haelften ab.
 fn store(halves: &[AtomicU32; 2], x: i64) {
     let ([low, high], [low_cell, high_cell]) = (split(x), halves);
-    low_cell.store(low, Ordering::Relaxed);
-    high_cell.store(high, Ordering::Relaxed);
+    low_cell.store(low, Ordering::SeqCst);
+    high_cell.store(high, Ordering::SeqCst);
 }
 
 /// Liest `x` aus zwei Haelften.
 fn load([low, high]: &[AtomicU32; 2]) -> i64 {
-    join([low.load(Ordering::Relaxed), high.load(Ordering::Relaxed)])
+    join([low.load(Ordering::SeqCst), high.load(Ordering::SeqCst)])
 }
 
 /// Ein Briefkasten fuer einen Wert mit Stempel.
@@ -66,26 +66,26 @@ impl Mailbox {
     /// Legt `value` mit dem Stempel `stamp` ab; aus dem Kontext des Schreibers.
     pub fn write(&self, value: i64, stamp: i64) {
         let [first, second] = &self.cells;
-        let (next, cell) = match self.active.load(Ordering::Acquire) {
+        let (next, cell) = match self.active.load(Ordering::SeqCst) {
             0 => (1, second),
             _ => (0, first),
         };
-        cell.version.fetch_add(1, Ordering::AcqRel);
+        cell.version.fetch_add(1, Ordering::SeqCst);
         store(&cell.value, value);
         store(&cell.stamp, stamp);
-        cell.version.fetch_add(1, Ordering::AcqRel);
-        self.active.store(next, Ordering::Release);
+        cell.version.fetch_add(1, Ordering::SeqCst);
+        self.active.store(next, Ordering::SeqCst);
     }
 
     /// Der zuletzt abgelegte Wert mit Stempel; `None`, solange nichts
     /// abgelegt ist.
     pub fn read(&self) -> Option<(i64, i64)> {
         loop {
-            let at = self.active.load(Ordering::Acquire);
+            let at = self.active.load(Ordering::SeqCst);
             let cell = self.cells.get(at)?;
-            let before = cell.version.load(Ordering::Acquire);
+            let before = cell.version.load(Ordering::SeqCst);
             let (value, stamp) = (load(&cell.value), load(&cell.stamp));
-            let after = cell.version.load(Ordering::Acquire);
+            let after = cell.version.load(Ordering::SeqCst);
             if before == after && before & 1 == 0 {
                 return Some((value, stamp));
             }
