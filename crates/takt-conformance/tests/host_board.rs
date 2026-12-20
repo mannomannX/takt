@@ -143,8 +143,7 @@ fn the_host_serves_the_wall_clock() {
     let options = board::Options::fresh(4);
     let text =
         host.build(&program, &options).and_then(|exe| host.run(&exe, &options)).unwrap_or_else(|e| panic!("{e}"));
-    // Der MCU-Rahmen schreibt `bool` als 0 und 1.
-    assert!(text.contains("t=0 out known 1") && text.contains("t=0 out late 1"), "{text}");
+    assert!(text.contains("t=0 out known true") && text.contains("t=0 out late true"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -166,7 +165,7 @@ fn the_adapters_deliver_through_the_driver_edge_on_the_host() {
         host.build(&program, &options).and_then(|exe| host.run(&exe, &options)).unwrap_or_else(|e| panic!("{e}"));
     let found = board::violations(&text);
     assert!(found.is_empty(), "{found:?}\n{text}");
-    for line in ["out led 1", "out led 0", "out lines 4", "out got 8"] {
+    for line in ["out led true", "out led false", "out lines 4", "out got 8"] {
         assert!(text.contains(line), "ohne `{line}`:\n{text}");
     }
 }
