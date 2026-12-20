@@ -122,7 +122,7 @@ static void banner(void) {
     takt_trace_i64(&sink, PROGRAM_TICK_NS);
     /* Die PMP des C6 gehoert ESP-IDF, und Takt schaltet sie im Lauf nicht um
      * (plan/m11.md 2.11): `Schutz: keiner`. */
-    takt_trace_text(&sink, "ns\r\n  Form interrupt\r\n" TAKT_IRQ_PROTECTION "\r\n\r\n");
+    takt_trace_text(&sink, "ns\r\n  Form interrupt\r\n  Schutz: keiner\r\n\r\n");
     takt_sink_mark(&sink);
 }
 
