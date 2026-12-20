@@ -20,8 +20,8 @@
  * In logischer Zeit (13.8) wartet der Alarm hinter einem Tor, das die
  * Hauptschleife oeffnet (`takt_irq_release`): Wenn sie laeuft, ruht jede ISR
  * und jeder Job ist fertig. Die Uhr steht dann mit jedem Alarm auf seiner
- * Frist; so haelt jeder Job seine Dauer, und mit einer verlustfreien Leitung
- * (`takt_line_lossless`) geht keine Zeile verloren.
+ * Frist; so haelt jeder Job seine Dauer, und mit einer verlustfreien Senke
+ * (`takt_sink_lossless`) geht keine Zeile verloren.
  *
  * Ablauf: `takt_irq_start`, dann in der Hauptschleife fremde Arbeit, in
  * logischer Zeit dazu `takt_irq_release`, solange `takt_irq_running` wahr
@@ -64,11 +64,12 @@ struct takt_irq {
  * positiv. */
 #define TAKT_IRQ_INVALID (-1)
 
-/* Die Kopfzeile `Schutz` des Laufs (11.3, 12.11), ohne Zeilenende; der Wirt
- * schreibt sie vor die Marke. Ohne RTOS gehoert die Schutzeinheit Takt, doch
- * dieser Port oeffnet und schliesst keine Region um den Schritt: Der Kern
- * des SDK ruft den Wirt dafuer nicht (FB-755). Die Arena schuetzt niemand. */
-#define TAKT_IRQ_PROTECTION "  Schutz: keiner"
+/* Die Kopfzeile `Schutz` des Laufs (11.3, 12.11) schreibt der Wirt vor die
+ * Marke, also vor `takt_core_init`. Ohne RTOS gehoert die Schutzeinheit
+ * Takt: Steht die Region des Adapters (`takt_irq_chip_protect`), nennt er
+ * `Schutz: Fenster`, gibt dem Kern nach `init` die Haken
+ * (`takt_core_protect`) und faehrt keinen Lauf, wenn `takt_core_protected`
+ * danach nicht 1 ist; ohne Region `Schutz: keiner`. */
 
 /* Startet den Lauf des Kerns `core` (aus `takt_core_init`): Tick 0 liegt
  * jetzt. 0, TAKT_IRQ_INVALID oder der Fehler des Adapters; bei einem Fehler
